@@ -182,3 +182,57 @@ test('quem dá a dica sai: nova rodada do mesmo time; cartas sem repetir; versã
   assert.equal(P.drawCards(tiny, false, used, () => 0, 2).length, 2, 'recomeça quando acaba');
   assert.notEqual(P.versionOf(CARTAS), P.versionOf(CARTAS.slice(1)));
 });
+
+test('revisão: divisa exata, time inteiro sai, quem organiza encerra, carta escolhida não vaza', () => {
+  // divisa exata conta a faixa melhor, mesmo com erro de ponto flutuante
+  assert.equal(P.zone(10.3, 6.8), 4);
+  assert.equal(P.zone(100, 89.5), 3);
+  assert.equal(P.zone(100, 117.5), 2);
+
+  const t = table(['Ana', 'Bia', 'Caio', 'Duda']);
+  t.act('ana', 'start');
+  const r = t.st.round;
+  const psy = r.psychic;
+  t.act(psy, 'card', { i: r.options[1] });
+  const outsider = t.ids.find((id) => t.st.teams[id] !== r.team);
+  assert.equal(t.view(outsider).round.chosen, null, 'carta escolhida vazou antes da dica');
+  t.act(psy, 'clue', { text: 'Pão' });
+  assert.equal(t.view(outsider).round.chosen, r.options[1]);
+
+  // o time da vez inteiro sai no meio: quem sobrou chuta, aposta e a próxima rodada vai para eles
+  const team = r.team;
+  const rivals = t.ids.filter((id) => t.st.teams[id] === P.other(team));
+  for (const id of t.ids.filter((x) => t.st.teams[x] === team)) t.act(id, '$leave', { player: id });
+  assert.equal(t.view(rivals[0]).canGuess, true);
+  t.act(rivals[0], 'move', { pos: 40 });
+  t.act(rivals[0], 'lock');
+  assert.equal(t.st.phase, 'side');
+  t.act(rivals[1], 'side', { side: 'dir' });
+  t.act(rivals[0], 'next');
+  assert.equal(t.st.phase, 'clue');
+  assert.equal(t.st.round.team, P.other(team), 'a vez não passou para o time que ficou');
+  assert.ok(rivals.includes(t.st.round.psychic));
+
+  // quem organiza (se ainda está) ou o novo anfitrião encerra a partida em qualquer fase
+  const host = t.d.roster.host().id;
+  t.act(host, 'lobby');
+  assert.equal(t.st.phase, 'lobby');
+});
+
+test('revezamento: ninguém dá a dica duas vezes seguidas quando alguém some', () => {
+  const t = table(['Ana', 'Bia', 'Caio', 'Duda', 'Eva', 'Fábio']);
+  t.act('ana', 'start');
+  const team = t.st.round.team;
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    const r = t.st.round;
+    if (r.team === team) seen.push(r.psychic);
+    if (i === 1) {
+      const mate = t.ids.find((id) => t.st.teams[id] === team && id !== r.psychic && !seen.includes(id));
+      if (mate) t.act(mate, '$away', { player: mate });
+    }
+    play(t, (x) => x + 20);
+    t.act(t.ids[0], 'next');
+  }
+  for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
+});

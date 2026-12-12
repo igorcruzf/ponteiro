@@ -230,7 +230,7 @@
       <section class="stage">
         <h2>Chame a turma</h2>
         <p class="hint">Quem for jogar entra pelo link ou digita o código. Fechou o app? Abra de novo: volta para a mesma sala.</p>
-        <div class="code-tiles" aria-label="Código da sala ${st.code.split('').join(' ')}">${st.code.split('').map((c) => `<span>${c}</span>`).join('')}</div>
+        <div class="code-tiles" aria-label="Código da sala ${h(st.code.split('').join(' '))}">${st.code.split('').map((c) => `<span>${h(c)}</span>`).join('')}</div>
         <button class="btn btn-line" data-action="share">Enviar convite</button>
         <div class="chips">
           <button class="chip${coop(st) ? '' : ' on'}" data-action="setMode" data-mode="times" ${isHost(st) ? '' : 'disabled'}>Dois times</button>
@@ -276,7 +276,7 @@
           <p class="hint small">Depois da dica, nada de falar ou fazer careta: o time decide sozinho.</p>
         </section>`;
     }
-    const canSkip = isHost(st) || (!r.psychicHere && st.myTeam === r.team);
+    const canSkip = isHost(st) || !r.psychicHere;
     return `
       <section class="stage">
         <p class="kicker">Rodada ${st.rounds}</p>
@@ -294,9 +294,7 @@
 
   function guessView(st) {
     const r = st.round;
-    const mine = (coop(st) || st.myTeam === r.team) && !st.isPsychic;
-    const noGuessers = !st.players.some((p) => !p.away && (coop(st) || p.team === r.team) && p.id !== r.psychic);
-    const drive = mine || (isHost(st) && noGuessers);
+    const drive = st.canGuess;
     return `
       <section class="stage">
         ${cardPills(r.card)}
@@ -313,8 +311,7 @@
   function sideView(st) {
     const r = st.round;
     const o = P.other(r.team);
-    const nobody = !st.players.some((p) => !p.away && p.team === o);
-    const mine = st.myTeam === o || (isHost(st) && nobody);
+    const mine = st.canBet;
     return `
       <section class="stage">
         ${cardPills(r.card)}
@@ -387,6 +384,7 @@
       ${S.room && S.room.current.outdated ? '<div class="banner"><span>Este celular está com outra versão do jogo.</span> <button class="link" data-action="reload">Recarregar</button></div>' : ''}
       ${kickBanners(st)}
       ${(views[st.phase] || lobbyView)(st)}
+      ${isHost(st) && st.phase !== 'lobby' && st.phase !== 'end' ? '<button class="link end-game" data-action="endGame">Encerrar a partida e voltar à sala</button>' : ''}
       ${S.peopleOpen ? peopleSheet(st) : ''}`;
   }
 
@@ -478,8 +476,8 @@
 
   // arrastar o ponteiro: mexe só na agulha enquanto arrasta; ao soltar, manda a posição para a sala
   const drag = M.bindDrag($app, (a) => {
-    act('move', { pos: a });
-    if (S.pending) render();
+    // se a sala recusar (o time já travou, por exemplo), redesenha para a agulha voltar ao lugar certo
+    if (!act('move', { pos: a }) || S.pending) render();
   });
 
   document.addEventListener('input', (e) => {
@@ -615,6 +613,9 @@
         break;
       case 'side':
         act('side', { side: el.dataset.side });
+        break;
+      case 'endGame':
+        if (confirm('Encerrar a partida? O placar zera e todo mundo volta para a sala.')) act('lobby');
         break;
       case 'lock':
         if (confirm('Travar o ponteiro aqui?')) act('lock');

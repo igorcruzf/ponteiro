@@ -22,9 +22,16 @@
   const S = Object.assign(fresh(), load() || {});
   // estado salvo que não bate mais com as cartas: volta para o início
   const okCard = (i) => Number.isInteger(i) && i >= 0 && i < CARTAS.length;
-  if (!Array.isArray(S.used)) S.used = [];
+  S.used = Array.isArray(S.used) ? S.used.filter(okCard) : [];
   if (!Array.isArray(S.history) || S.history.some((x) => !okCard(x.card))) S.history = [];
-  if (S.phase !== 'setup' && S.phase !== 'end' && !(S.round && S.round.options && S.round.options.every(okCard) && (S.round.card == null || okCard(S.round.card)))) {
+  const r0 = S.round;
+  const roundOk =
+    r0 && Array.isArray(r0.options) && r0.options.length && r0.options.every(okCard) &&
+    (S.phase === 'pass' || S.phase === 'peek' ? r0.card == null || okCard(r0.card) : okCard(r0.card)) &&
+    Number.isFinite(r0.target) && Number.isFinite(r0.pointer) &&
+    (S.phase !== 'reveal' || !!r0.result);
+  if (!['setup', 'end', 'pass', 'peek', 'guess', 'side', 'reveal'].includes(S.phase)) S.phase = 'setup';
+  if (S.phase !== 'setup' && S.phase !== 'end' && !roundOk) {
     Object.assign(S, fresh(), { mode: S.mode, adv: S.adv });
   }
   if (S.phase === 'end' && !S.history.length) S.phase = 'setup';

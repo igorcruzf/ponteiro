@@ -98,7 +98,8 @@
     let last = null;
     rootEl.addEventListener('pointerdown', (e) => {
       const d = e.target.closest('[data-dial]');
-      if (!d) return;
+      // só o desenho do mostrador começa o arrasto: tocar nos nomes dos extremos não mexe no ponteiro
+      if (!d || !e.target.closest('svg')) return;
       e.preventDefault();
       el = d;
       state.active = true;

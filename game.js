@@ -27,13 +27,35 @@
 
   /** Pontos pela distância entre alvo e ponteiro: 4, 3, 2 ou 0 (na divisa, vale a faixa melhor). */
   function zone(target, pointer) {
-    const d = Math.abs(target - pointer);
-    return d <= BANDS[0] ? 4 : d <= BANDS[1] ? 3 : d <= BANDS[2] ? 2 : 0;
+    // em décimos de grau, para a divisa não cair na faixa errada por erro de ponto flutuante
+    const d = Math.round(Math.abs(target - pointer) * 10);
+    const [b4, b3, b2] = BANDS.map((b) => Math.round(b * 10));
+    return d <= b4 ? 4 : d <= b3 ? 3 : d <= b2 ? 2 : 0;
   }
   /** A aposta do outro time acertou? 'esq' = alvo mais para o extremo esquerdo que o ponteiro. */
   function sideOk(target, pointer, side) {
     if (target === pointer) return false;
     return side === (target < pointer ? 'esq' : 'dir');
+  }
+  const herePlayer = (roster, id) => {
+    const p = roster.get(id);
+    return !!p && !p.left && !p.away;
+  };
+  const presentIn = (st, roster, t) => roster.active().map((p) => p.id).filter((id) => st.teams[id] === t && herePlayer(roster, id));
+  /** Pode mexer e travar o ponteiro? O time da vez (menos quem deu a dica); sem ninguém dele presente, qualquer outro. */
+  function canGuess(st, roster, pid) {
+    const r = st.round;
+    if (!r || pid === r.psychic) return false;
+    if (st.mode === 'coop' || st.teams[pid] === r.team) return true;
+    return !presentIn(st, roster, r.team).some((id) => id !== r.psychic);
+  }
+  /** Pode apostar o lado? O outro time; sem ninguém dele presente, qualquer um menos quem deu a dica. */
+  function canBet(st, roster, pid) {
+    const r = st.round;
+    if (!r) return false;
+    const o = other(r.team);
+    if (st.teams[pid] === o) return true;
+    return pid !== r.psychic && !presentIn(st, roster, o).length;
   }
   /** Frase do modo cooperativo pela pontuação final. */
   function rating(total) {
@@ -93,11 +115,21 @@
     }
 
     function newRound(st, ctx, team) {
-      const pool = present(st, ctx, team);
-      const list = pool.length ? pool : members(st, ctx, team);
+      // time inteiro fora (saiu ou ausente) e o outro tem gente: a vez passa para o outro, senão a sala trava
+      if (st.mode !== 'coop' && !present(st, ctx, team).length && present(st, ctx, other(team)).length) team = other(team);
+      // revezamento pela ordem fixa do time, pulando quem não está: ninguém dá a dica duas vezes seguidas
+      const list = members(st, ctx, team);
       const k = st.psyTurn[team] || 0;
-      st.psyTurn[team] = k + 1;
-      const psychic = list.length ? list[k % list.length] : null;
+      let psychic = list.length ? list[k % list.length] : null;
+      let used = 1;
+      for (let i = 0; i < list.length; i++) {
+        if (here(ctx, list[(k + i) % list.length])) {
+          psychic = list[(k + i) % list.length];
+          used = i + 1;
+          break;
+        }
+      }
+      st.psyTurn[team] = k + used;
       st.round = {
         team,
         psychic,
@@ -258,15 +290,12 @@
           }
           case 'skip': {
             if (st.phase !== 'clue') fail('Agora não.');
-            const away = !here(ctx, r.psychic);
-            if (!host && !(away && myTeam === r.team)) fail('Só quem organiza pula a vez.');
+            if (!host && here(ctx, r.psychic)) fail('Só quem organiza pula a vez.');
             return newRound(st, ctx, r.team);
           }
           case 'move': {
             if (st.phase !== 'guess') fail('Agora não.');
-            const guessers = present(st, ctx, r.team).filter((id) => id !== r.psychic);
-            const can = (myTeam === r.team && pid !== r.psychic) || (host && !guessers.length);
-            if (!can) fail('Só o time da vez mexe no ponteiro.');
+            if (!canGuess(st, ctx.roster, pid)) fail('Só o time da vez mexe no ponteiro.');
             const p = Number(d.pos);
             if (!Number.isFinite(p) || p < 0 || p > 180) fail('Posição inválida.');
             r.pointer = Math.round(p * 10) / 10;
@@ -274,16 +303,13 @@
           }
           case 'lock': {
             if (st.phase !== 'guess') fail('Agora não.');
-            const guessers = present(st, ctx, r.team).filter((id) => id !== r.psychic);
-            if (!((myTeam === r.team && pid !== r.psychic) || (host && !guessers.length))) fail('Só o time da vez trava o ponteiro.');
+            if (!canGuess(st, ctx.roster, pid)) fail('Só o time da vez trava o ponteiro.');
             if (st.mode === 'coop') return finish(st);
             return next(st, 'side');
           }
           case 'side': {
             if (st.phase !== 'side') fail('Agora não.');
-            const o = other(r.team);
-            const nobody = !present(st, ctx, o).length;
-            if (myTeam !== o && !(host && nobody)) fail('Quem aposta é o outro time.');
+            if (!canBet(st, ctx.roster, pid)) fail('Quem aposta é o outro time.');
             if (d.side !== 'esq' && d.side !== 'dir') fail('Escolha esquerda ou direita.');
             r.side = d.side;
             return finish(st);
@@ -301,7 +327,7 @@
           }
           case 'lobby': {
             if (!host) fail('Só quem organiza.');
-            if (st.phase !== 'end' && st.phase !== 'reveal') fail('Agora não.');
+            if (st.phase === 'lobby') fail('Agora não.');
             st.round = null;
             return next(st, 'lobby');
           }
@@ -342,7 +368,7 @@
             psychicHere: !!(r.psychic && roster.get(r.psychic) && !roster.get(r.psychic).left && !roster.get(r.psychic).away),
             options: psy && st.phase === 'clue' ? r.options.map(card) : null,
             optionIdx: psy && st.phase === 'clue' ? r.options : null,
-            chosen: r.card,
+            chosen: psy || r.clue || open ? r.card : null,
             card: r.clue || psy || open ? card(r.card) : null,
             clue: r.clue,
             target: psy || open ? r.target : null,
@@ -352,10 +378,12 @@
           }
         : null,
       isPsychic: psy,
+      canGuess: !!r && st.phase === 'guess' && canGuess(st, roster, pid),
+      canBet: !!r && st.phase === 'side' && canBet(st, roster, pid),
     };
   }
 
-  const api = { definition, viewFor, zone, sideOk, rating, drawCards, versionOf, other, TEAMS, MIN_PER_TEAM, MIN_COOP, MAX_PLAYERS, GOAL, COOP_CARDS, BANDS, CLUE_MAX, GameError };
+  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, versionOf, other, TEAMS, MIN_PER_TEAM, MIN_COOP, MAX_PLAYERS, GOAL, COOP_CARDS, BANDS, CLUE_MAX, GameError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ponteiro = api;
 })(typeof window !== 'undefined' ? window : globalThis);
