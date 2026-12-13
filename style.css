@@ -187,3 +187,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .end-game { display: block; margin: 22px auto 0; font-size: 14px; }
+
+/* Confirmação dentro da página (no lugar do confirm() do navegador) */
+dialog.ask-dialog {
+  width: min(92vw, 380px);
+  margin: auto;
+  border: 2px solid var(--tinta);
+  border-radius: 20px;
+  padding: 20px;
+  background: var(--papel-2);
+  color: var(--tinta);
+  font-family: var(--texto);
+  box-shadow: 0 6px 0 var(--tinta);
+}
+dialog.ask-dialog::backdrop { background: rgba(35, 30, 51, 0.6); }
+.ask-msg { margin: 0 0 18px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.ask-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
