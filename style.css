@@ -167,19 +167,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .history b { grid-column: 1; }
 .history em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-family: var(--titulo); font-size: 18px; }
 
-/* ---------- pessoas ---------- */
-.sheet-bg { position: fixed; inset: 0; background: rgba(35, 30, 51, .5); z-index: 40; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-width: 540px; margin: 0 auto; background: var(--papel-2); border-radius: 22px 22px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); max-height: 85dvh; overflow: auto; }
-.sheet.fresh { animation: entra .25s cubic-bezier(.2, .8, .2, 1); }
-.sheet h3 { margin: 0 0 6px; font-family: var(--titulo); font-size: 24px; }
-.sheet-lead { margin: 0 0 14px; color: var(--tinta-2); font-size: 15px; line-height: 1.4; }
-.kick-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
-.kick-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 2px solid var(--linha); border-radius: 14px; }
-.kick-name { flex: 1; display: grid; font-weight: 800; }
-.kick-name small { font-weight: 600; color: var(--tinta-2); font-size: 13px; }
-.kick-btn { flex: none; border: 2px solid var(--tinta-2); background: none; border-radius: 99px; padding: 8px 12px; font-weight: 800; font-size: 14px; }
-.kick-btn.on { background: var(--tinta); color: var(--papel-2); }
-.kick-empty { color: var(--tinta-2); justify-content: center; }
+/* ---------- carregando ---------- */
 .loading { display: grid; place-items: center; align-content: center; gap: 18px; min-height: 60dvh; text-align: center; font-weight: 800; color: var(--tinta-2); }
 .loading .btn { padding: 0 24px; width: auto; }
 
