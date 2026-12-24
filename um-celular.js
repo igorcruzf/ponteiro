@@ -220,7 +220,9 @@
   function render() {
     const views = { setup: setupView, pass: passView, peek: peekView, guess: guessView, side: sideView, reveal: revealView, end: endView };
     $app.innerHTML = views[S.phase]();
-    document.documentElement.dataset.screen = { setup: 'home', end: 'end' }[S.phase] || 'game';
+    const where = { setup: 'home', end: 'end' }[S.phase] || 'game';
+    document.documentElement.dataset.screen = where;
+    window.Mesa?.regras?.(where === 'game' ? M.rules() : null); // durante a partida, elas abrem numa aba na borda da tela
     if (S.phase !== shown) {
       shown = S.phase;
       Base.rest(); // o botão embaixo do dedo já é outro

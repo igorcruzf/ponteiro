@@ -65,18 +65,18 @@
       </div>`;
   }
 
-  const howto = () => `
-    <details class="howto">
-      <summary>Como se joga</summary>
+  /** As regras: na tela inicial, na sala de espera e no meio da partida (aba "Mesa", ou "Regras" num celular só). */
+  const rules = () => `
       <ol>
         <li>Cada carta tem dois extremos, tipo <b>Quente ⟷ Frio</b>. O app esconde um alvo em algum ponto do mostrador.</li>
         <li>Só quem dá a dica vê onde o alvo caiu. Escolhe uma de duas cartas e fala uma dica que mora naquele ponto: alvo um pouco para o “Quente”? <b>“Café”</b>.</li>
         <li>O resto do time conversa e gira o ponteiro. Quem deu a dica fica quieto.</li>
-        <li>O outro time aposta: o alvo está à <b>esquerda</b> ou à <b>direita</b> do ponteiro? Acertou, 1 ponto.</li>
+        <li>O outro time aposta: o alvo está à <b>esquerda</b> ou à <b>direita</b> do ponteiro? Acertou, 1 ponto. Se o ponteiro parou bem no centro do alvo, a aposta não vale.</li>
         <li>Revela: centro vale 4, perto 3, raspando 2. Fez 4 e ainda está atrás? Joga de novo. Primeiro a 10 vence.</li>
         <li>Dicas: uma ideia só, nada de números, nada de palavras da carta. Coisas que existem (pode ser de ficção).</li>
       </ol>
-    </details>`;
+      <p><b>Todo mundo junto?</b> No cooperativo são 7 cartas, e ninguém aposta. O centro vale 3 e dá uma carta a mais. Com 16 pontos, vocês vencem.</p>`;
+  const howto = () => `<details class="howto"><summary>Como se joga</summary>${rules()}</details>`;
 
   /** Ângulo (0 a 180) do ponto tocado no SVG. */
   function angleAt(svgEl, e) {
@@ -136,5 +136,5 @@
     return state;
   }
 
-  root.Mostrador = { svg, longest, bindDrag, howto };
+  root.Mostrador = { svg, longest, bindDrag, rules, howto };
 })(typeof window !== 'undefined' ? window : globalThis);

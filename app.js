@@ -18,6 +18,7 @@
     end: { ask: 'Encerrar a partida agora? Rodada pela metade não conta.' },
     box: 'card',
     home: homeView,
+    rules: M.rules,
     screen: (st) => ({ lobby: lobbyView, card: cardView, guess: guessView, side: sideView, reveal: revealView, end: endView })[st.phase](st),
     notice: noticeView,
     needsMe: (st) => st.canGuess || st.canBet || (st.phase === 'card' && st.isPsychic),
