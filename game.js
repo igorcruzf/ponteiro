@@ -1,7 +1,8 @@
 // Ponteiro — regras. Uma carta tem dois extremos opostos (Quente ↔ Frio). Um alvo escondido cai num
 // ponto do mostrador; só quem dá a dica (o "sintonizador") vê onde. Ele fala uma dica que mora naquele
 // ponto do espectro e o próprio time gira o ponteiro. O outro time aposta se o alvo está à esquerda
-// ou à direita. Quanto mais perto do centro do alvo, mais pontos.
+// ou à direita. Quanto mais perto do centro do alvo, mais pontos. A dica é dita em voz alta, na mesa:
+// as regras não sabem qual foi e não esperam por ela.
 //
 // Mostrador de 0 (extremo esquerdo) a 180 (extremo direito). `definition` é a versão em sala
 // (vendor/salas.js): um log de eventos que todo celular aplica igual; toda ação leva `step`.
@@ -15,7 +16,9 @@
   const MAX_PLAYERS = 20;
   const GOAL = 10;
   const COOP_CARDS = 7;
-  const CLUE_MAX = 60;
+  const RULES = 2;
+  /** As fases da partida. Fora delas, a sala está na espera (`lobby`) ou no fim (`end`). */
+  const LIVE = ['card', 'guess', 'side', 'reveal'];
   /** Meia-largura de cada faixa do alvo, em graus: centro (4), meio (3), borda (2). */
   const BANDS = [3.5, 10.5, 17.5];
 
@@ -85,12 +88,12 @@
     used.push(...out);
     return out;
   }
-  /** Versão que muda quando as cartas mudam (salas avisa celular desatualizado). */
-  function versionOf(cards) {
-    let x = 2166136261;
+  /** Um número que muda quando a lista de cartas muda. */
+  function bankPrint(cards) {
     const s = JSON.stringify(cards);
-    for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619) >>> 0;
-    return 1 + (x % 1000000);
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % 100000;
   }
 
   function definition(CARDS) {
@@ -136,16 +139,15 @@
         options: drawCards(CARDS, st.adv, st.used, ctx.randomInt),
         card: null,
         target: 10 + ctx.randomInt(1601) / 10,
-        clue: '',
         pointer: 90,
         side: null,
         result: null,
       };
-      st.rounds += 1;
-      next(st, 'clue');
+      next(st, 'card');
     }
 
-    function finish(st) {
+    /** O ponteiro está travado: conta os pontos e mostra o alvo. */
+    function reveal(st) {
       const r = st.round;
       const pts = zone(r.target, r.pointer);
       if (st.mode === 'coop') {
@@ -154,7 +156,7 @@
         st.coop.left -= 1;
         if (pts === 4) st.coop.left += 1;
         r.result = { pts: got, bonus: pts === 4, side: null };
-        st.history.push({ card: r.card, clue: r.clue, team: r.team, pts: got });
+        st.history.push({ card: r.card, team: r.team, pts: got });
         return next(st, 'reveal');
       }
       const t = r.team;
@@ -164,7 +166,7 @@
       st.score[o] += sidePt;
       const extra = !st.sudden && pts === 4 && st.score[t] < st.score[o];
       r.result = { pts, side: sidePt, extra };
-      st.history.push({ card: r.card, clue: r.clue, team: t, pts, side: sidePt });
+      st.history.push({ card: r.card, team: t, pts, side: sidePt });
       if (st.sudden) {
         st.sudden.left -= 1;
         if (st.sudden.left === 0) {
@@ -181,7 +183,9 @@
 
     return {
       id: 'ponteiro',
-      version: versionOf(CARDS),
+      // suba RULES quando mudar o resultado de algum evento (celulares com versões diferentes
+      // divergiriam). Mudar as cartas também muda a versão, sozinho.
+      version: RULES * 100000 + bankPrint(CARDS),
       maxPlayers: MAX_PLAYERS,
 
       setup() {
@@ -196,7 +200,6 @@
           psyTurn: { A: 0, B: 0 },
           used: [],
           round: null,
-          rounds: 0,
           history: [],
           sudden: null,
           winner: null,
@@ -218,7 +221,7 @@
           case '$leave': {
             const id = d.player;
             delete st.teams[id];
-            if (st.round && st.phase === 'clue' && st.round.psychic === id) newRound(st, ctx, st.round.team);
+            if (st.phase === 'card' && st.round.psychic === id) newRound(st, ctx, st.round.team);
             return;
           }
         }
@@ -268,28 +271,18 @@
             st.history = [];
             st.sudden = null;
             st.winner = null;
-            st.rounds = 0;
             st.cur = 'A';
             return newRound(st, ctx, 'A');
           }
           case 'card': {
-            if (st.phase !== 'clue' || r.clue) fail('Agora não.');
+            if (st.phase !== 'card') fail('Agora não.');
             if (pid !== r.psychic) fail('Quem dá a dica escolhe a carta.');
             if (!r.options.includes(d.i)) fail('Carta inválida.');
             r.card = d.i;
-            return;
-          }
-          case 'clue': {
-            if (st.phase !== 'clue') fail('Agora não.');
-            if (pid !== r.psychic) fail('Só quem dá a dica.');
-            if (r.card == null) fail('Escolha a carta primeiro.');
-            const text = String(d.text || '').replace(/\s+/g, ' ').trim().slice(0, CLUE_MAX);
-            if (!text) fail('Escreva a dica.');
-            r.clue = text;
             return next(st, 'guess');
           }
           case 'skip': {
-            if (st.phase !== 'clue') fail('Agora não.');
+            if (st.phase !== 'card' && st.phase !== 'guess') fail('Agora não.');
             if (!host && here(ctx, r.psychic)) fail('Só quem organiza pula a vez.');
             return newRound(st, ctx, r.team);
           }
@@ -304,7 +297,7 @@
           case 'lock': {
             if (st.phase !== 'guess') fail('Agora não.');
             if (!canGuess(st, ctx.roster, pid)) fail('Só o time da vez trava o ponteiro.');
-            if (st.mode === 'coop') return finish(st);
+            if (st.mode === 'coop') return reveal(st);
             return next(st, 'side');
           }
           case 'side': {
@@ -312,7 +305,7 @@
             if (!canBet(st, ctx.roster, pid)) fail('Quem aposta é o outro time.');
             if (d.side !== 'esq' && d.side !== 'dir') fail('Escolha esquerda ou direita.');
             r.side = d.side;
-            return finish(st);
+            return reveal(st);
           }
           case 'next': {
             if (st.phase !== 'reveal') fail('Agora não.');
@@ -325,9 +318,16 @@
             st.cur = team;
             return newRound(st, ctx, team);
           }
+          case 'finish': {
+            // Encerrar antes: vale o placar até aqui, e a rodada em andamento não conta.
+            if (!host) fail('Só quem organiza a sala encerra a partida.');
+            if (!LIVE.includes(st.phase)) fail('Não tem partida rolando.');
+            st.round = null;
+            return next(st, 'end');
+          }
           case 'lobby': {
             if (!host) fail('Só quem organiza.');
-            if (st.phase === 'lobby') fail('Agora não.');
+            if (st.phase !== 'end') fail('Agora não.');
             st.round = null;
             return next(st, 'lobby');
           }
@@ -358,19 +358,14 @@
       coop: st.coop,
       sudden: !!st.sudden,
       winner: st.winner,
-      rounds: st.rounds,
       history: st.history.map((x) => ({ ...x, card: card(x.card) })),
       round: r
         ? {
             team: r.team,
             psychic: r.psychic,
             psychicName: r.psychic && roster.get(r.psychic) ? roster.get(r.psychic).name : 'Alguém',
-            psychicHere: !!(r.psychic && roster.get(r.psychic) && !roster.get(r.psychic).left && !roster.get(r.psychic).away),
-            options: psy && st.phase === 'clue' ? r.options.map(card) : null,
-            optionIdx: psy && st.phase === 'clue' ? r.options : null,
-            chosen: psy || r.clue || open ? r.card : null,
-            card: r.clue || psy || open ? card(r.card) : null,
-            clue: r.clue,
+            options: psy && st.phase === 'card' ? r.options.map((i) => ({ i, ...card(i) })) : null,
+            card: card(r.card), // null enquanto quem dá a dica escolhe
             target: psy || open ? r.target : null,
             pointer: r.pointer,
             side: r.side,
@@ -383,7 +378,7 @@
     };
   }
 
-  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, versionOf, other, TEAMS, MIN_PER_TEAM, MIN_COOP, MAX_PLAYERS, GOAL, COOP_CARDS, BANDS, CLUE_MAX, GameError };
+  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, other, TEAMS, LIVE, MIN_PER_TEAM, MIN_COOP, MAX_PLAYERS, GOAL, COOP_CARDS, BANDS, GameError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ponteiro = api;
 })(typeof window !== 'undefined' ? window : globalThis);

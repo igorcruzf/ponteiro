@@ -1,10 +1,12 @@
-// Ponteiro — o mostrador em SVG (meia-lua de 0 a 180) e o arrastar do ponteiro. Serve aos dois modos.
+// Ponteiro — o que os dois modos têm igual: o mostrador em SVG (meia-lua de 0 a 180) com a carta embaixo,
+// o arrastar do ponteiro e o "Como se joga".
 (function (root) {
   'use strict';
 
   const W = 400;
+  const H = 222;
   const CX = 200;
-  const CY = 212;
+  const CY = 198; // a base da meia-lua. Dela para baixo só tem a metade do botão do meio, que a carta cobre
   const R = 186;
   const BANDS = [[17.5, 2, 'b2'], [10.5, 3, 'b3'], [3.5, 4, 'b4']];
 
@@ -22,12 +24,11 @@
     return `M${CX} ${CY}L${f(x1)} ${f(y1)}A${r} ${r} 0 0 1 ${f(x2)} ${f(y2)}Z`;
   }
 
-  /**
-   * opts: { target (null = escondido), pointer, drag (pode arrastar), cover (mostra a tampa fechada),
-   *         left, right (textos dos extremos) }
-   */
-  function svg(opts) {
-    const { target, pointer, drag, left, right } = opts;
+  /** A maior palavra dos dois extremos. No style.css, --len decide o tamanho da letra deles. */
+  const longest = (left, right) => Math.max(...`${left} ${right}`.split(' ').map((w) => w.length));
+
+  /** opts: { target (sem ele, a tampa fica fechada), pointer, drag (pode arrastar), left, right (os extremos da carta) } */
+  function svg({ target, pointer, drag, left, right }) {
     const cover = target == null;
     const ticks = [];
     for (let a = 0; a <= 180; a += 7.5) {
@@ -50,8 +51,8 @@
     const [px, py] = pt(pointer == null ? 90 : pointer, R - 16);
     const needle = pointer == null ? '' : `<g class="needle" data-needle><line x1="${CX}" y1="${CY}" x2="${f(px)}" y2="${f(py)}"/><circle cx="${f(px)}" cy="${f(py)}" r="9"/></g>`;
     return `
-      <div class="dial${drag ? ' can-drag' : ''}${cover ? ' is-covered' : ' is-open'}" ${drag ? 'data-dial' : ''}>
-        <svg viewBox="0 0 ${W} 232" role="img" aria-label="${cover ? 'Mostrador com o alvo escondido' : 'Mostrador com o alvo à mostra'}">
+      <div class="dial${drag ? ' can-drag' : ''}${cover ? ' is-covered' : ' is-open'}${left ? ' has-ends' : ''}" ${drag ? 'data-dial' : ''}>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${cover ? 'Mostrador com o alvo escondido' : 'Mostrador com o alvo à mostra'}">
           <path class="face" d="${wedge(0, 180, R + 10)}"/>
           <path class="face-in" d="${wedge(0, 180)}"/>
           ${bands}
@@ -60,12 +61,22 @@
           ${needle}
           <circle class="hub" cx="${CX}" cy="${CY}" r="22"/>
         </svg>
-        ${left || right ? `<div class="ends"><span class="end end-l">← ${esc(left)}</span><span class="end end-r">${esc(right)} →</span></div>` : ''}
+        ${left ? `<div class="ends" style="--len:${longest(left, right)}"><span>${Base.h(left)}</span><span>${Base.h(right)}</span></div>` : ''}
       </div>`;
   }
-  function esc(v) {
-    return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
+
+  const howto = () => `
+    <details class="howto">
+      <summary>Como se joga</summary>
+      <ol>
+        <li>Cada carta tem dois extremos, tipo <b>Quente ⟷ Frio</b>. O app esconde um alvo em algum ponto do mostrador.</li>
+        <li>Só quem dá a dica vê onde o alvo caiu. Escolhe uma de duas cartas e fala uma dica que mora naquele ponto: alvo um pouco para o “Quente”? <b>“Café”</b>.</li>
+        <li>O resto do time conversa e gira o ponteiro. Quem deu a dica fica quieto.</li>
+        <li>O outro time aposta: o alvo está à <b>esquerda</b> ou à <b>direita</b> do ponteiro? Acertou, 1 ponto.</li>
+        <li>Revela: centro vale 4, perto 3, raspando 2. Fez 4 e ainda está atrás? Joga de novo. Primeiro a 10 vence.</li>
+        <li>Dicas: uma ideia só, nada de números, nada de palavras da carta. Coisas que existem (pode ser de ficção).</li>
+      </ol>
+    </details>`;
 
   /** Ângulo (0 a 180) do ponto tocado no SVG. */
   function angleAt(svgEl, e) {
@@ -125,5 +136,5 @@
     return state;
   }
 
-  root.Mostrador = { svg, bindDrag, angleAt, setNeedle };
+  root.Mostrador = { svg, longest, bindDrag, howto };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,13 +1,13 @@
-// Ponteiro — um celular só, no meio da mesa. Quem dá a dica pega o aparelho, vê o alvo e esconde;
-// o time gira o ponteiro na tela. Tudo fica neste aparelho (localStorage).
+// Ponteiro — um celular só, no meio da mesa. Quem dá a dica pega o aparelho, vê o alvo, escolhe a carta e esconde.
+// Aí fala a dica, e o time gira o ponteiro na tela. Tudo fica neste aparelho (localStorage).
 (() => {
   'use strict';
 
   const P = Ponteiro;
   const CARTAS = PONTEIRO_CARTAS;
   const M = Mostrador;
+  const { h, ask } = Base;
   const $app = document.getElementById('app');
-  const $toast = document.getElementById('toast');
   const KEY = 'ponteiro:um-celular';
   const TEAM = { A: { name: 'Coral', cls: 'ta' }, B: { name: 'Turquesa', cls: 'tb' } };
 
@@ -18,7 +18,7 @@
       return null;
     }
   };
-  const fresh = () => ({ mode: 'times', adv: true, used: [], phase: 'setup', score: { A: 0, B: 1 }, coop: { left: P.COOP_CARDS, total: 0 }, round: null, sudden: null, winner: null, history: [], rounds: 0, clue: '' });
+  const fresh = () => ({ mode: 'times', adv: true, used: [], phase: 'setup', score: { A: 0, B: 1 }, coop: { left: P.COOP_CARDS, total: 0 }, round: null, sudden: null, winner: null, history: [] });
   const S = Object.assign(fresh(), load() || {});
   // estado salvo que não bate mais com as cartas: volta para o início
   const okCard = (i) => Number.isInteger(i) && i >= 0 && i < CARTAS.length;
@@ -44,49 +44,7 @@
       /* sem espaço */
     }
   };
-  const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let toastTimer;
-  const phaseKey = () => null; // um celular só: nada muda enquanto a caixa está aberta
-  // Confirmação dentro da página: o confirm() nativo é bloqueado em alguns navegadores embutidos
-  // (link aberto dentro de outro app) e a pergunta some sem a pessoa conseguir responder.
-  // A resposta só vale para o momento da pergunta: se a partida andou enquanto a caixa estava
-  // aberta, o "Sim" não faz nada (a ação sairia carimbada com a fase nova).
-  // anyPhase: perguntas que não dependem da fase (sair, tirar alguém, coisas só deste celular).
-  function ask(message, okLabel = 'Sim', { anyPhase = false } = {}) {
-    const at = phaseKey();
-    return new Promise((resolve) => {
-      const d = document.createElement('dialog');
-      if (typeof d.showModal !== 'function') return resolve(confirm(message)); // navegador sem <dialog>
-      d.className = 'ask-dialog';
-      d.innerHTML = '<p class="ask-msg"></p><div class="ask-actions"><button class="btn btn-line" type="button" value="no">Cancelar</button><button class="btn btn-go" type="button" value="yes"></button></div>';
-      d.querySelector('.ask-msg').textContent = message;
-      d.querySelector('[value=yes]').textContent = okLabel;
-      d.addEventListener('click', (e) => {
-        const b = e.target.closest('button');
-        if (b) return d.close(b.value);
-        const r = d.getBoundingClientRect();
-        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-        if (!inside) d.close('no'); // tocou fora da caixa
-      });
-      d.addEventListener('close', () => {
-        d.remove();
-        const yes = d.returnValue === 'yes';
-        const moved = !anyPhase && phaseKey() !== at;
-        if (yes && moved) toast('A partida andou enquanto você decidia. Confira e tente de novo.');
-        resolve(yes && !moved);
-      });
-      document.body.append(d);
-      d.showModal();
-      d.querySelector('[value=no]').focus(); // Enter sem querer não confirma nada destrutivo
-    });
-  }
 
-  function toast(msg) {
-    $toast.textContent = msg;
-    $toast.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => $toast.classList.remove('show'), 2600);
-  }
   const rnd = (n) => Math.floor(Math.random() * n);
   const card = (i) => CARTAS[i];
   const coop = () => S.mode === 'coop';
@@ -94,8 +52,6 @@
 
   function newRound(team) {
     S.round = { team, options: P.drawCards(CARTAS, S.adv, S.used, rnd), card: null, target: 10 + rnd(1601) / 10, pointer: 90, side: null, result: null };
-    S.clue = '';
-    S.rounds += 1;
     S.phase = 'pass';
   }
 
@@ -107,7 +63,7 @@
       S.coop.total += got;
       S.coop.left += pts === 4 ? 0 : -1;
       r.result = { pts: got, bonus: pts === 4 };
-      S.history.push({ card: r.card, clue: S.clue, team: 'A', pts: got });
+      S.history.push({ card: r.card, team: 'A', pts: got });
       S.phase = 'reveal';
       return;
     }
@@ -118,7 +74,7 @@
     S.score[o] += sidePt;
     const extra = !S.sudden && pts === 4 && S.score[t] < S.score[o];
     r.result = { pts, side: sidePt, extra };
-    S.history.push({ card: r.card, clue: S.clue, team: t, pts, side: sidePt });
+    S.history.push({ card: r.card, team: t, pts, side: sidePt });
     if (S.sudden) {
       S.sudden.left -= 1;
       if (S.sudden.left === 0) {
@@ -133,15 +89,32 @@
     S.phase = 'reveal';
   }
 
+  // ---------- telas ----------
+
   function scoreBar() {
-    if (coop()) return `<div class="score coop"><span>Pontos <b>${S.coop.total}</b></span><span>Cartas <b>${S.coop.left}</b></span></div>`;
-    const cur = S.round ? S.round.team : null;
-    return `<div class="score">${P.TEAMS.map((t) => `<span class="${TEAM[t].cls}${cur === t ? ' on' : ''}">${TEAM[t].name} <b>${S.score[t]}</b></span>`).join('<i>×</i>')}${S.sudden ? '<em>morte súbita</em>' : `<em>até ${P.GOAL}</em>`}</div>`;
+    if (coop()) return `<div class="score"><span>Pontos <b>${S.coop.total}</b></span><span>Cartas <b>${S.coop.left}</b></span></div>`;
+    const on = S.phase === 'end' ? S.winner : S.round.team;
+    return `<div class="score">${P.TEAMS.map((t) => `<span class="${TEAM[t].cls}${on === t ? ' on' : ''}">${TEAM[t].name} <b>${S.score[t]}</b></span>`).join('<i>×</i>')}<em>${S.sudden ? 'morte súbita' : `até&nbsp;${P.GOAL}`}</em></div>`;
   }
-  const spectrum = (c) => `<div class="spectrum"><span class="end-l">${h(c.e)}</span><span class="arrow">⟷</span><span class="end-r">${h(c.d)}</span></div>`;
-  const clueBox = () => (S.clue ? `<div class="clue"><small>a dica</small><b>“${h(S.clue)}”</b></div>` : '');
+
+  /** Uma tela da partida: o que se lê, o mostrador e os botões. */
+  const play = ({ title, lead, piece, buttons }) => `
+    <section class="painel">
+      ${scoreBar()}
+      <h2>${title}</h2>
+      ${lead ? `<p class="hint">${lead}</p>` : ''}
+    </section>
+    <section class="palco">${piece}</section>
+    <footer class="dock">${buttons}</footer>`;
+
+  /** O mostrador da rodada, com a carta embaixo. `more`: o alvo à mostra, ou poder arrastar. */
+  function dial(more) {
+    const { e, d } = card(S.round.card);
+    return M.svg({ pointer: S.round.pointer, left: e, right: d, ...more });
+  }
 
   function setupView() {
+    const mode = (id, label) => `<button class="chip" role="radio" aria-checked="${S.mode === id}" data-action="setMode" data-mode="${id}">${label}</button>`;
     return `
       <header class="hero small">
         <p class="kicker">um celular só · no meio da mesa</p>
@@ -149,133 +122,109 @@
       </header>
       <section class="card">
         <p class="label">Como vão jogar</p>
-        <div class="chips">
-          <button class="chip${coop() ? '' : ' on'}" data-action="setMode" data-mode="times">Dois times</button>
-          <button class="chip${coop() ? ' on' : ''}" data-action="setMode" data-mode="coop">Cooperativo</button>
-        </div>
+        <div class="chips" role="radiogroup" aria-label="Como vão jogar">${mode('times', 'Dois times')}${mode('coop', 'Cooperativo')}</div>
         <p class="hint small">${coop()
           ? `Todo mundo junto, ${P.COOP_CARDS} cartas. O centro vale 3 e dá uma carta extra. Bom para 2 a 5 pessoas.`
           : `Dividam-se em ${tag('A')} e ${tag('B')}. O ${TEAM.A.name} começa com 0 e o ${TEAM.B.name} com 1. Primeiro a ${P.GOAL} vence.`}</p>
         <label class="switch"><input type="checkbox" data-adv ${S.adv ? 'checked' : ''}><span>Incluir cartas avançadas</span></label>
       </section>
-      <button class="btn btn-go big" data-action="start">Começar</button>
       <a class="alt-mode" href="./">Cada um tem celular? <b>Jogar em sala</b></a>
-      <a class="igoteca-link" href="https://igorcruzf.github.io/">← Mais jogos na <b>Igoteca</b></a>`;
+      ${M.howto()}
+      <a class="igoteca-link" href="https://igorcruzf.github.io/">← Mais jogos na <b>Igoteca</b></a>
+      <footer class="dock"><button class="btn btn-go" data-action="start">Começar</button></footer>`;
   }
 
-  function passView() {
-    const r = S.round;
-    return `
-      ${scoreBar()}
-      <section class="stage pass">
-        <p class="kicker">Rodada ${S.rounds}</p>
-        <h2>${coop() ? 'Quem dá a dica agora?' : `Vez do ${tag(r.team)}`}</h2>
-        <p class="hint">${coop() ? 'Revezem: cada rodada, uma pessoa diferente.' : 'Uma pessoa do time (cada vez uma diferente) pega o celular.'} Só ela olha a próxima tela.</p>
-        <button class="btn btn-go big" data-action="peek">Sou eu, ver o alvo</button>
-        <button class="link" data-action="setup">Voltar ao início</button>
-      </section>`;
-  }
+  const passView = () => play({
+    title: coop() ? 'Quem dá a dica agora?' : `Vez do ${tag(S.round.team)}`,
+    lead: `${coop() ? 'Revezem: cada rodada, uma pessoa diferente.' : 'Uma pessoa do time (cada vez uma diferente) pega o celular.'} Só ela olha a próxima tela.`,
+    piece: M.svg({ left: '?', right: '?' }),
+    buttons: `
+      <button class="btn btn-go" data-action="peek">Sou eu, ver o alvo</button>
+      <button class="link" data-action="setup">Voltar ao início</button>`,
+  });
 
   function peekView() {
     const r = S.round;
-    const c = r.card != null ? card(r.card) : null;
-    return `
-      <section class="stage">
-        <p class="kicker">Só você vê</p>
-        ${M.svg({ target: r.target, pointer: null, left: c ? c.e : '', right: c ? c.d : '' })}
-        <p class="label">Escolha a carta</p>
-        <div class="options">${r.options.map((i) => `<button class="option${r.card === i ? ' on' : ''}" data-action="card" data-i="${i}"><span>${h(card(i).e)}</span><i>⟷</i><span>${h(card(i).d)}</span></button>`).join('')}</div>
-        <label class="field"><span>Sua dica (fica na tela para todo mundo)</span><input class="input" data-clue maxlength="${P.CLUE_MAX}" autocomplete="off" placeholder="Pode só falar em voz alta" value="${h(S.clue)}" ${c ? '' : 'disabled'}></label>
-        <button class="btn btn-go big" data-action="hide" ${c ? '' : 'disabled'}>${c ? 'Esconder o alvo e mostrar ao time' : 'Escolha uma carta'}</button>
-      </section>`;
+    const none = r.card == null;
+    return play({
+      title: 'Só você vê o alvo',
+      lead: 'Escolha uma carta e pense numa dica que more nesse ponto: uma ideia só, sem números nem palavras da carta.',
+      piece: M.svg({ target: r.target }),
+      buttons: `
+        <div class="options">${r.options.map((i) => `<button class="option" data-action="card" data-i="${i}" aria-pressed="${r.card === i}"><span>${h(card(i).e)}</span><i>⟷</i><span>${h(card(i).d)}</span></button>`).join('')}</div>
+        <button class="btn btn-go" data-action="hide" ${none ? 'disabled' : ''}>${none ? 'Escolha uma carta' : 'Esconder o alvo e mostrar ao time'}</button>`,
+    });
   }
 
-  function guessView() {
-    const r = S.round;
-    return `
-      ${scoreBar()}
-      <section class="stage">
-        ${spectrum(card(r.card))}
-        ${clueBox()}
-        ${M.svg({ target: null, pointer: r.pointer, drag: true, left: card(r.card).e, right: card(r.card).d })}
-        <p class="hint center">${coop() ? 'Conversem' : `${tag(r.team)}: conversem`} e arrastem o ponteiro até onde a dica aponta. Quem deu a dica fica quieto!</p>
-        <button class="btn btn-go big" data-action="lock">Travar o ponteiro</button>
-      </section>`;
-  }
+  const guessView = () => play({
+    title: 'Fale a dica em voz alta',
+    lead: `Depois, <b>bico fechado</b>! ${coop() ? 'Os outros conversam e arrastam' : `O resto do ${tag(S.round.team)} conversa e arrasta`} o ponteiro até onde a dica aponta.`,
+    piece: dial({ drag: true }),
+    buttons: '<button class="btn btn-go" data-action="lock">Travar o ponteiro</button>',
+  });
 
   function sideView() {
-    const r = S.round;
-    const c = card(r.card);
-    return `
-      ${scoreBar()}
-      <section class="stage">
-        ${spectrum(c)}
-        ${clueBox()}
-        ${M.svg({ target: null, pointer: r.pointer, left: c.e, right: c.d })}
-        <p class="label center">${tag(P.other(r.team))}: o alvo está mais para que lado do ponteiro?</p>
-        <div class="sides">
-          <button class="btn btn-side" data-action="side" data-side="esq">← ${h(c.e)}</button>
-          <button class="btn btn-side" data-action="side" data-side="dir">${h(c.d)} →</button>
-        </div>
-      </section>`;
+    const { e, d } = card(S.round.card);
+    return play({
+      title: `${tag(P.other(S.round.team))}: o alvo está mais para que lado do ponteiro?`,
+      piece: dial(),
+      buttons: `
+        <div class="sides" style="--len:${M.longest(e, d)}">
+          <button class="btn btn-side" data-action="side" data-side="esq"><i>←</i><span>${h(e)}</span></button>
+          <button class="btn btn-side" data-action="side" data-side="dir"><span>${h(d)}</span><i>→</i></button>
+        </div>`,
+    });
   }
 
   function revealView() {
-    const r = S.round;
-    const c = card(r.card);
-    const res = r.result;
-    const pts = res.pts;
+    const { team, target, result: res } = S.round;
+    const { pts } = res;
+    const hit = pts === 4 || res.bonus;
     const lines = [];
     if (coop()) lines.push(res.bonus ? 'Centro! 3 pontos e uma carta extra.' : pts ? `+${pts} para o grupo.` : 'Nenhum ponto nessa.');
     else {
-      lines.push(`${tag(r.team)} ${pts ? `faz <b>${pts}</b>` : 'não pontua'}.`);
-      if (pts < 4) lines.push(`${tag(P.other(r.team))} ${res.side ? '<b>acertou o lado: +1</b>' : 'errou o lado'}.`);
-      if (res.extra) lines.push(`Fôlego extra: o ${tag(r.team)} cravou e ainda está atrás, então joga de novo (outra pessoa dá a dica).`);
+      lines.push(`${tag(team)} ${pts ? `faz <b>${pts}</b>` : 'não pontua'}.`);
+      if (pts < 4) lines.push(`${tag(P.other(team))} ${res.side ? '<b>acertou o lado:&nbsp;+1</b>' : 'errou o lado'}.`);
+      if (res.extra) lines.push(`Fôlego extra: o ${tag(team)} cravou e ainda está atrás, então joga de novo (outra pessoa dá a dica).`);
       if (res.sudden) lines.push('Empate na chegada: morte súbita! Cada time joga mais uma rodada.');
       if (S.winner) lines.push(`${tag(S.winner)} venceu!`);
     }
-    const last = coop() ? S.coop.left <= 0 : !!S.winner;
-    return `
-      ${scoreBar()}
-      <section class="stage reveal">
-        ${spectrum(c)}
-        ${clueBox()}
-        ${M.svg({ target: r.target, pointer: r.pointer, left: c.e, right: c.d })}
-        <h2 class="${pts === 4 || res.bonus ? 'hit' : ''}">${pts === 4 || res.bonus ? 'Na mosca!' : pts ? `${pts} ponto${pts > 1 ? 's' : ''}` : 'Passou longe'}</h2>
-        ${lines.map((l) => `<p class="hint center">${l}</p>`).join('')}
-        <button class="btn btn-go big" data-action="next">${last ? 'Ver o resultado' : 'Próxima rodada'}</button>
-      </section>`;
+    return play({
+      title: `<span class="verdict${hit ? ' hit' : ''}">${hit ? 'Na mosca!' : pts ? `${pts} ponto${pts > 1 ? 's' : ''}` : 'Passou longe'}</span>`,
+      lead: lines.join(' '),
+      piece: dial({ target }),
+      buttons: `<button class="btn btn-go" data-action="next">${(coop() ? S.coop.left <= 0 : S.winner) ? 'Ver o resultado' : 'Próxima rodada'}</button>`,
+    });
   }
 
   function endView() {
-    let head;
-    if (coop()) {
-      const rt = P.rating(S.coop.total);
-      head = `<p class="kicker">${S.coop.total} pontos</p><h2 class="${rt.win ? 'hit' : ''}">${h(rt.txt)}</h2>`;
-    } else head = `<p class="kicker">${TEAM.A.name} ${S.score.A} × ${S.score.B} ${TEAM.B.name}</p><h2>${tag(S.winner)} venceu!</h2>`;
+    const { txt, win } = P.rating(S.coop.total);
     return `
-      <section class="stage reveal">
-        ${head}
-        <ol class="history">${S.history.map((x) => `<li><span>${h(card(x.card).e)} ⟷ ${h(card(x.card).d)}</span><b>${x.clue ? `“${h(x.clue)}”` : ''}</b><em>${coop() ? '' : `${TEAM[x.team].name} `}${x.pts}${x.side ? ' +1' : ''}</em></li>`).join('')}</ol>
-        <button class="btn btn-go big" data-action="again">Jogar de novo</button>
-        <button class="btn btn-line" data-action="setup">Mudar o modo</button>
-      </section>`;
+      <section class="stage final">
+        ${scoreBar()}
+        <h2>${coop() ? `<span class="${win ? 'hit' : ''}">${h(txt)}</span>` : `${tag(S.winner)} venceu!`}</h2>
+        <ol class="history">${S.history.map((x) => `<li><span>${h(card(x.card).e)} ⟷ ${h(card(x.card).d)}</span><em>${coop() ? '' : `${TEAM[x.team].name} `}${x.pts}${x.side ? ' +1' : ''}</em></li>`).join('')}</ol>
+      </section>
+      <footer class="dock">
+        <button class="btn btn-go" data-action="again">Jogar de novo</button>
+        <button class="link" data-action="setup">Mudar o modo</button>
+      </footer>`;
   }
 
   const drag = M.bindDrag($app, (a) => {
-    if (S.phase !== 'guess') return;
     S.round.pointer = a;
     save();
   });
 
+  let shown = S.phase; // a fase que está na tela
   function render() {
     const views = { setup: setupView, pass: passView, peek: peekView, guess: guessView, side: sideView, reveal: revealView, end: endView };
-    const focused = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-clue]');
-    $app.innerHTML = (views[S.phase] || setupView)();
-    document.body.dataset.screen = S.phase;
-    if (focused) {
-      const el = $app.querySelector('[data-clue]');
-      if (el && !el.disabled) el.focus();
+    $app.innerHTML = views[S.phase]();
+    document.documentElement.dataset.screen = { setup: 'home', end: 'end' }[S.phase] || 'game';
+    if (S.phase !== shown) {
+      shown = S.phase;
+      Base.rest(); // o botão embaixo do dedo já é outro
+      window.scrollTo({ top: 0 });
     }
     save();
   }
@@ -285,12 +234,8 @@
     newRound('A');
   }
 
-  document.addEventListener('input', (e) => {
-    if (e.target.matches('[data-clue]')) {
-      S.clue = e.target.value.slice(0, P.CLUE_MAX);
-      save();
-    }
-  });
+  // ---------- toques ----------
+
   document.addEventListener('change', (e) => {
     if (e.target.matches('[data-adv]')) {
       S.adv = e.target.checked;
@@ -299,7 +244,7 @@
   });
   document.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-action]');
-    if (!el || el.disabled || drag.active) return;
+    if (!el || el.disabled || drag.active || Base.resting()) return;
     switch (el.dataset.action) {
       case 'setMode':
         S.mode = el.dataset.mode;
@@ -315,11 +260,10 @@
         S.round.card = Number(el.dataset.i);
         break;
       case 'hide':
-        S.clue = S.clue.replace(/\s+/g, ' ').trim();
         S.phase = 'guess';
         break;
       case 'lock':
-        if (!(await ask('Travar o ponteiro aqui?'))) return;
+        if (!(await ask('Travar o ponteiro aqui?', 'Travar'))) return;
         if (coop()) finish();
         else S.phase = 'side';
         break;
@@ -332,14 +276,13 @@
         else newRound(coop() ? 'A' : S.round.result.extra ? S.round.team : P.other(S.round.team));
         break;
       case 'setup':
-        if (S.phase !== 'end' && S.phase !== 'setup' && !(await ask('Voltar ao início? A partida atual some.'))) return;
+        if (S.phase !== 'end' && !(await ask('Voltar ao início? A partida atual some.', 'Sim', { noLabel: 'Cancelar' }))) return;
         S.phase = 'setup';
         S.round = null;
         break;
       default:
         return;
     }
-    window.scrollTo({ top: 0 });
     render();
   });
 
