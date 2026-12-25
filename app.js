@@ -69,7 +69,7 @@
   function homeView() {
     return `
       <header class="hero">
-        <p class="kicker">leitura de mente em grupo · 2 a 20 pessoas</p>
+        <p class="kicker">leitura de mente em grupo · 2 pessoas ou mais</p>
         <h1 class="logo">Pon<span>teiro</span></h1>
         ${M.svg({ target: 128, pointer: 121, left: 'Frio', right: 'Quente' })}
         <p class="tagline">Uma dica, dois opostos e um alvo escondido. Leia a mente do seu time e gire o ponteiro até lá.</p>

@@ -13,10 +13,9 @@
   const TEAMS = ['A', 'B'];
   const MIN_PER_TEAM = 2;
   const MIN_COOP = 2;
-  const MAX_PLAYERS = 20;
   const GOAL = 10;
   const COOP_CARDS = 7;
-  const RULES = 2;
+  const RULES = 3;
   /** As fases da partida. Fora delas, a sala está na espera (`lobby`) ou no fim (`end`). */
   const LIVE = ['card', 'guess', 'side', 'reveal'];
   /** Meia-largura de cada faixa do alvo, em graus: centro (4), meio (3), borda (2). */
@@ -186,7 +185,7 @@
       // suba RULES quando mudar o resultado de algum evento (celulares com versões diferentes
       // divergiriam). Mudar as cartas também muda a versão, sozinho.
       version: RULES * 100000 + bankPrint(CARDS),
-      maxPlayers: MAX_PLAYERS,
+      // sem maxPlayers: entra quem quiser
 
       setup() {
         return {
@@ -378,7 +377,7 @@
     };
   }
 
-  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, other, TEAMS, LIVE, MIN_PER_TEAM, MIN_COOP, MAX_PLAYERS, GOAL, COOP_CARDS, BANDS, GameError };
+  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, other, TEAMS, LIVE, MIN_PER_TEAM, MIN_COOP, GOAL, COOP_CARDS, BANDS, GameError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ponteiro = api;
 })(typeof window !== 'undefined' ? window : globalThis);
