@@ -337,6 +337,18 @@
     };
   }
 
+  /** Em times, vence o time. Todo mundo junto, vence quem passa dos 15 pontos (a frase do fim diz). Encerrada antes, não conta. */
+  function results(st) {
+    if (st.phase !== 'end') return null;
+    const all = Object.keys(st.teams);
+    if (st.mode === 'coop') {
+      if (st.coop.left > 0) return null;
+      const won = rating(st.coop.total).win;
+      return { by: Object.fromEntries(all.map((id) => [id, won ? 'won' : 'lost'])) };
+    }
+    return st.winner ? { by: Object.fromEntries(all.map((id) => [id, st.teams[id] === st.winner ? 'won' : 'lost'])) } : null;
+  }
+
   /** O que cada celular vê: o alvo só para quem dá a dica (e para todo mundo na revelação). */
   function viewFor(st, pid, roster, isOnline, CARDS) {
     const host = roster.host();
@@ -377,7 +389,7 @@
     };
   }
 
-  const api = { definition, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, other, TEAMS, LIVE, MIN_PER_TEAM, MIN_COOP, GOAL, COOP_CARDS, BANDS, GameError };
+  const api = { definition, results, canGuess, canBet, viewFor, zone, sideOk, rating, drawCards, other, TEAMS, LIVE, MIN_PER_TEAM, MIN_COOP, GOAL, COOP_CARDS, BANDS, GameError };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Ponteiro = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -14,6 +14,7 @@
     title: 'Ponteiro',
     live: P.LIVE,
     view: (cur, online) => P.viewFor(cur.state, cur.me, cur.roster, online, CARTAS),
+    results: P.results,
     own: () => ({ sel: null }), // a carta tocada por quem dá a dica, antes de mostrar ao time
     end: { ask: 'Encerrar a partida agora? Rodada pela metade não conta.' },
     box: 'card',
