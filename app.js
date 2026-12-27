@@ -93,7 +93,7 @@
       missing = `Cada time precisa de ${P.MIN_PER_TEAM}`;
     }
     const mode = (id, label) => `<button class="chip" role="radio" aria-checked="${st.mode === id}" data-action="setMode" data-mode="${id}" ${locked}>${label}</button>`;
-    const people = (t) => st.players.filter((p) => p.team === t).map((p) => `<li>${h(p.name)}${p.id === st.me ? ' <small>você</small>' : ''}${p.away ? ' <small>ausente</small>' : ''}</li>`).join('') || '<li class="empty">ninguém ainda</li>';
+    const people = (t) => st.players.filter((p) => p.team === t).map((p) => `<li data-pessoa="${h(p.id)}">${h(p.name)}${p.id === st.me ? ' <small>você</small>' : ''}${p.away ? ' <small>ausente</small>' : ''}</li>`).join('') || '<li class="empty">ninguém ainda</li>';
     return `
       <section class="stage lobby">
         <h2>Chame a turma</h2>
